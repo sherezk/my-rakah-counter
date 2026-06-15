@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-fullscreen">
+<title>Rak'ah Counter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    width: 100%; height: 100%;
+    background: #000;
+    color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  /* ── SCREENS ── */
+  .screen {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+  }
+  .screen.hidden { display: none; }
+
+  /* ── SETUP SCREEN ── */
+  #setup {
+    gap: 0;
+    padding: 48px 32px;
+    padding-top: max(48px, env(safe-area-inset-top, 48px));
+    padding-bottom: max(48px, env(safe-area-inset-bottom, 48px));
+    justify-content: space-between;
+  }
+
+  .app-title {
+    font-size: 26px;
+    font-weight: 300;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    text-align: center;
+  }
+  .app-subtitle {
+    font-size: 12px;
+    letter-spacing: 0.1em;
+    color: rgba(255,255,255,0.3);
+    text-align: center;
+    margin-top: 8px;
+  }
+
+  .select-label {
+    font-size: 11px;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  .rakah-options {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+  }
+
+  .rakah-btn {
+    width: 82px; height: 82px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: transparent;
+    color: #fff;
+    font-size: 30px;
+    font-weight: 300;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .rakah-btn.selected {
+    border-color: #fff;
+    background: rgba(255,255,255,0.1);
+  }
+  .rakah-btn:active { transform: scale(0.93); }
+
+  .begin-btn {
+    width: 100%;
+    max-width: 260px;
+    padding: 18px 0;
+    border-radius: 60px;
+    border: 1px solid rgba(255,255,255,0.4);
+    background: transparent;
+    color: #fff;
+    font-size: 13px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .begin-btn:disabled { opacity: 0.2; cursor: default; }
+  .begin-btn:not(:disabled):active { background: rgba(255,255,255,0.1); }
+
+  /* ── COUNTER SCREEN ── */
+  #counter { background: #000; }
+
+  #rakah-number {
+    font-size: clamp(220px, 58vw, 340px);
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.02em;
+    user-select: none;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .rakah-label {
+    font-size: 11px;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.2);
+    margin-top: 12px;
+    user-select: none;
+  }
+
+  /* ── PROGRESS DOTS ── */
+  #progress-bar {
+    position: fixed;
+    bottom: max(28px, env(safe-area-inset-bottom, 28px));
+    left: 0; right: 0;
+    display: flex;
+    justify-content: space-around;
+    align-items: flex-start;
+    padding: 0 8px;
+  }
+
+  .step-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+  }
+
+  .step-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    border: 1px solid rgba(255,255,255,0.2);
+    transition: all 0.25s ease;
+  }
+  .step-wrap.active .step-dot {
+    background: #fff;
+    border-color: #fff;
+    transform: scale(1.4);
+  }
+  .step-wrap.done .step-dot {
+    background: rgba(255,255,255,0.4);
+    border-color: rgba(255,255,255,0.4);
+  }
+
+  .step-label {
+    font-size: 8px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.15);
+    text-align: center;
+    line-height: 1.2;
+    transition: color 0.25s ease;
+  }
+  .step-wrap.active .step-label { color: rgba(255,255,255,0.7); }
+  .step-wrap.done .step-label   { color: rgba(255,255,255,0.3); }
+
+  /* ── STOP BUTTON ── */
+  .stop-btn {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top, 16px));
+    right: 16px;
+    background: rgba(20,20,20,0.8);
+    border: 1px solid rgba(255,255,255,0.2);
+    color: rgba(255,255,255,0.4);
+    font-size: 11px;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+    border-radius: 20px;
+    cursor: pointer;
+  }
+  .stop-btn:active { color: #fff; border-color: #fff; }
+
+  /* ── DEBUG PANEL ── */
+  #debug-panel {
+    position: fixed;
+    top: max(56px, env(safe-area-inset-top, 56px));
+    left: 10px; right: 10px;
+    font-family: monospace;
+    font-size: 11px;
+    color: #0f0;
+    background: rgba(0,0,0,0.7);
+    padding: 8px 10px;
+    border-radius: 8px;
+    line-height: 1.6;
+    white-space: pre;
+    display: none;
+    z-index: 99;
+  }
+  #debug-panel.visible { display: block; }
+
+  .debug-toggle {
+    position: fixed;
+    top: max(16px, env(safe-area-inset-top, 16px));
+    left: 16px;
+    background: rgba(20,20,20,0.8);
+    border: 1px solid rgba(255,255,255,0.15);
+    color: rgba(255,255,255,0.3);
+    font-size: 11px;
+    letter-spacing: 0.1em;
+    padding: 8px 12px;
+    border-radius: 20px;
+    cursor: pointer;
+  }
+
+  /* ── LOADING ── */
+  #loading {
+    position: fixed; inset: 0;
+    background: #000;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 18px;
+    z-index: 200;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.3s;
+  }
+  #loading.visible { opacity: 1; pointer-events: all; }
+  .spinner {
+    width: 26px; height: 26px;
+    border: 1px solid rgba(255,255,255,0.15);
+    border-top-color: rgba(255,255,255,0.6);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text {
+    font-size: 11px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: rgba(255,255,255,0.3);
+  }
+
+  /* hidden video */
+  #camera { position: fixed; left: -9999px; top: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<video id="camera" autoplay playsinline muted></video>
+
+<!-- Loading -->
+<div id="loading">
+  <div class="spinner"></div>
+  <div class="loading-text">Starting camera…</div>
+</div>
+
+<!-- SETUP SCREEN -->
+<div class="screen" id="setup">
+  <div style="text-align:center">
+    <div class="app-title">Rak'ah Counter</div>
+    <div class="app-subtitle">Camera · On-device · Private</div>
+  </div>
+
+  <div>
+    <div class="select-label">How many rak'ahs?</div>
+    <div class="rakah-options">
+      <button class="rakah-btn" data-n="2">2</button>
+      <button class="rakah-btn" data-n="3">3</button>
+      <button class="rakah-btn" data-n="4">4</button>
+    </div>
+  </div>
+
+  <button class="begin-btn" id="begin-btn" disabled>Begin</button>
+</div>
+
+<!-- COUNTER SCREEN -->
+<div class="screen hidden" id="counter">
+  <div id="rakah-number">1</div>
+  <div class="rakah-label">Rak'ah</div>
+
+  <div id="progress-bar">
+    <div class="step-wrap active" data-step="0"><div class="step-dot"></div><div class="step-label">Stand</div></div>
+    <div class="step-wrap"        data-step="1"><div class="step-dot"></div><div class="step-label">Ruku</div></div>
+    <div class="step-wrap"        data-step="2"><div class="step-dot"></div><div class="step-label">Stand</div></div>
+    <div class="step-wrap"        data-step="3"><div class="step-dot"></div><div class="step-label">Sajdah</div></div>
+    <div class="step-wrap"        data-step="4"><div class="step-dot"></div><div class="step-label">Sit</div></div>
+    <div class="step-wrap"        data-step="5"><div class="step-dot"></div><div class="step-label">Sajdah</div></div>
+    <div class="step-wrap"        data-step="6"><div class="step-dot"></div><div class="step-label">Stand</div></div>
+  </div>
+
+  <button class="stop-btn" id="stop-btn">Stop</button>
+  <button class="debug-toggle" id="debug-toggle">Debug</button>
+  <div id="debug-panel"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+
+<script>
+// ═══════════════════════════════════════════════
+// CONSTANTS
+// ═══════════════════════════════════════════════
+const SEQUENCE   = ['Standing','Ruku','Standing','Sajdah','Sitting','Sajdah','Standing'];
+const HOLD_FRAMES = 10;   // frames pose must be held before registering
+const MIN_CONF    = 0.25; // minimum keypoint confidence
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let totalRakahs  = 0;
+let currentRakah = 1;
+let poseStep     = 0;
+let holdCount    = 0;
+let lastPose     = null;
+let detector     = null;
+let rafId        = null;
+let isRunning    = false;
+let debugVisible = false;
+let wakeLock     = null;
+
+// ═══════════════════════════════════════════════
+// ELEMENTS
+// ═══════════════════════════════════════════════
+const setupScreen  = document.getElementById('setup');
+const counterScreen= document.getElementById('counter');
+const rakahNumber  = document.getElementById('rakah-number');
+const beginBtn     = document.getElementById('begin-btn');
+const stopBtn      = document.getElementById('stop-btn');
+const debugToggle  = document.getElementById('debug-toggle');
+const debugPanel   = document.getElementById('debug-panel');
+const loadingEl    = document.getElementById('loading');
+const cameraEl     = document.getElementById('camera');
+const stepWraps    = document.querySelectorAll('.step-wrap');
+
+// ═══════════════════════════════════════════════
+// SETUP SCREEN
+// ═══════════════════════════════════════════════
+document.querySelectorAll('.rakah-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.rakah-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    totalRakahs = parseInt(btn.dataset.n);
+    beginBtn.disabled = false;
+  });
+});
+
+beginBtn.addEventListener('click', async () => {
+  if (!totalRakahs) return;
+  currentRakah = 1;
+  poseStep     = 0;
+  holdCount    = 0;
+  lastPose     = null;
+  rakahNumber.textContent = '1';
+  updateDots();
+  await startSession();
+});
+
+stopBtn.addEventListener('click', stopSession);
+
+debugToggle.addEventListener('click', () => {
+  debugVisible = !debugVisible;
+  debugPanel.classList.toggle('visible', debugVisible);
+});
+
+// ═══════════════════════════════════════════════
+// SESSION
+// ═══════════════════════════════════════════════
+async function startSession() {
+  showLoading(true);
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 480 } },
+      audio: false
+    });
+    cameraEl.srcObject = stream;
+    await new Promise(res => { cameraEl.onloadedmetadata = res; });
+    await cameraEl.play();
+
+    if (!detector) {
+      detector = await poseDetection.createDetector(
+        poseDetection.SupportedModels.MoveNet,
+        { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
+      );
+    }
+
+    showLoading(false);
+    setupScreen.classList.add('hidden');
+    counterScreen.classList.remove('hidden');
+    isRunning = true;
+    requestWakeLock();
+    detectLoop();
+
+  } catch (err) {
+    showLoading(false);
+    alert('Camera access is required. Please allow camera and try again.');
+    console.error(err);
+  }
+}
+
+function stopSession() {
+  isRunning = false;
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (cameraEl.srcObject) {
+    cameraEl.srcObject.getTracks().forEach(t => t.stop());
+    cameraEl.srcObject = null;
+  }
+  releaseWakeLock();
+  counterScreen.classList.add('hidden');
+  setupScreen.classList.remove('hidden');
+}
+
+// ═══════════════════════════════════════════════
+// DETECTION LOOP
+// ═══════════════════════════════════════════════
+async function detectLoop() {
+  if (!isRunning) return;
+  try {
+    if (cameraEl.readyState >= 2 && detector) {
+      const poses = await detector.estimatePoses(cameraEl);
+      if (poses && poses.length > 0) {
+        const pose = classifyPose(poses[0].keypoints);
+        if (pose) processPose(pose);
+      }
+    }
+  } catch(e) { /* swallow */ }
+  rafId = requestAnimationFrame(detectLoop);
+}
+
+// ═══════════════════════════════════════════════
+// POSE CLASSIFICATION
+// ═══════════════════════════════════════════════
+// Phone setup: vertical, leaning against couch, front camera, 4-5ft away
+//
+// CALIBRATED RANGES (from real testing):
+//   Standing: shoulder 0.31–0.60, hip 0.85–0.95, torsoVert 0.49–0.59, nose 0.11–0.60
+//   Ruku:     shoulder 0.00–0.13, hip 0.33–0.47, torsoVert 0.32–0.40, nose -0.03–0.16
+//   Sajdah:   shoulder 0.00–0.03, hip 0.17–0.23, torsoVert 0.14–0.21, nose 0.03–0.15
+//   Sitting:  shoulder 0.32–0.42, hip 0.74–0.86, torsoVert 0.37–0.48, nose 0.60–0.78
+//
+// KEY INSIGHT: Shoulder position has the largest, most reliable gap:
+//   Ruku/Sajdah = shoulder < 0.20
+//   Standing/Sitting = shoulder > 0.28
+// This gap exists even when body is partially out of frame.
+
+function getKp(keypoints, name) {
+  return keypoints.find(k => k.name === name);
+}
+function avg(a, b) { return (a + b) / 2; }
+
+function classifyPose(keypoints) {
+  const nose      = getKp(keypoints, 'nose');
+  const lShoulder = getKp(keypoints, 'left_shoulder');
+  const rShoulder = getKp(keypoints, 'right_shoulder');
+  const lHip      = getKp(keypoints, 'left_hip');
+  const rHip      = getKp(keypoints, 'right_hip');
+
+  // Need at least shoulders with decent confidence
+  if (!lShoulder || !rShoulder) return null;
+  if (lShoulder.score < MIN_CONF || rShoulder.score < MIN_CONF) return null;
+
+  const H = cameraEl.videoHeight || 480;
+
+  const shoulderRel = avg(lShoulder.y, rShoulder.y) / H;
+  const hipRel      = (lHip && rHip && lHip.score > MIN_CONF && rHip.score > MIN_CONF)
+                      ? avg(lHip.y, rHip.y) / H : null;
+  const noseRel     = (nose && nose.score > MIN_CONF) ? nose.y / H : null;
+  const torsoVert   = hipRel !== null ? Math.abs(hipRel - shoulderRel) : null;
+
+  let detected = 'Standing';
+
+  // ── SAJDAH: shoulder AND hip both very low in frame
+  if (shoulderRel < 0.08 && hipRel !== null && hipRel < 0.28) {
+    detected = 'Sajdah';
+  }
+
+  // ── RUKU: shoulder very high (low value) — the single most reliable Ruku signal
+  else if (shoulderRel < 0.20) {
+    detected = 'Ruku';
+  }
+
+  // ── SITTING: shoulder has dropped (like Standing) but nose is distinctly low in frame
+  // Sitting nose: 0.60–0.78. Standing nose: 0.11–0.60. Only overlap above 0.55.
+  // Use nose > 0.58 AND hip > 0.65 together so we don't misfire.
+  else if (noseRel !== null && noseRel > 0.58 && hipRel !== null && hipRel > 0.65) {
+    detected = 'Sitting';
+  }
+
+  // ── STANDING (sequence-aware):
+  // shoulder > 0.20 and not Sitting. Accept even if hip is out of frame.
+  // When waiting for Standing after Ruku (step 1) or after Sajdah (step 5),
+  // be extra generous — shoulder dropping from Ruku range is enough.
+  else {
+    if (poseStep === 1 || poseStep === 5) {
+      // After Ruku or second Sajdah: shoulder > 0.20 = Standing
+      detected = 'Standing';
+    } else if (torsoVert !== null && torsoVert > 0.28) {
+      // General Standing: require visible torso height
+      detected = 'Standing';
+    } else if (hipRel !== null && hipRel > 0.70) {
+      // Hip clearly high = Standing
+      detected = 'Standing';
+    } else {
+      detected = 'Standing'; // default — shoulder is not in Ruku/Sajdah range
+    }
+  }
+
+  // Debug output
+  if (debugVisible) {
+    debugPanel.textContent =
+      `shoulder: ${shoulderRel.toFixed(2)}  hip: ${hipRel !== null ? hipRel.toFixed(2) : '--'}\n` +
+      `nose: ${noseRel !== null ? noseRel.toFixed(2) : '--'}  torsoV: ${torsoVert !== null ? torsoVert.toFixed(2) : '--'}\n` +
+      `DETECTED: ${detected}\n` +
+      `step: ${poseStep} → expects: ${SEQUENCE[poseStep]}\n` +
+      `hold: ${holdCount}/${HOLD_FRAMES}  rak'ah: ${currentRakah}/${totalRakahs}`;
+  }
+
+  return detected;
+}
+
+// ═══════════════════════════════════════════════
+// POSE STATE MACHINE
+// ═══════════════════════════════════════════════
+function processPose(pose) {
+  if (pose === lastPose) {
+    holdCount++;
+  } else {
+    holdCount = 0;
+    lastPose = pose;
+    return;
+  }
+
+  // Only fire once per hold event
+  if (holdCount !== HOLD_FRAMES) return;
+
+  // Already in current expected pose — wait for next
+  if (pose === SEQUENCE[poseStep]) return;
+
+  // Advance if this matches the next expected step
+  const next = poseStep + 1;
+  if (next < SEQUENCE.length && pose === SEQUENCE[next]) {
+    poseStep = next;
+    updateDots();
+
+    // Step 6 = Standing that completes a rak'ah
+    if (poseStep === 6) {
+      if (currentRakah < totalRakahs) {
+        currentRakah++;
+        rakahNumber.textContent = String(currentRakah);
+        poseStep  = 0;
+        holdCount = 0;
+        updateDots();
+      }
+      // Final rak'ah: just hold the number — do nothing
+    }
+  }
+}
+
+// ═══════════════════════════════════════════════
+// UI HELPERS
+// ═══════════════════════════════════════════════
+function updateDots() {
+  stepWraps.forEach((wrap, i) => {
+    wrap.classList.remove('active', 'done');
+    if (i < poseStep)       wrap.classList.add('done');
+    else if (i === poseStep) wrap.classList.add('active');
+  });
+}
+
+function showLoading(show) {
+  loadingEl.classList.toggle('visible', show);
+}
+
+// ═══════════════════════════════════════════════
+// WAKE LOCK
+// ═══════════════════════════════════════════════
+async function requestWakeLock() {
+  try {
+    if ('wakeLock' in navigator) {
+      wakeLock = await navigator.wakeLock.request('screen');
+    }
+  } catch(e) { /* not critical */ }
+}
+
+function releaseWakeLock() {
+  try { if (wakeLock) { wakeLock.release(); wakeLock = null; } } catch(e) {}
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && isRunning) requestWakeLock();
+});
+</script>
+</body>
+</html>
